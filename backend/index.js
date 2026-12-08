@@ -39,7 +39,9 @@ initSocket(server);
 adminV1Routes(app);
 clientV1Routes(app);
 
-connect().then(() => {
+connect().catch((error) => {
+  logger.logError("DB connection failed", error);
+}).then(() => {
   server.listen(port, () => {
     logger.logInfo(`Example app listening on port ${port}`, {
       port,
