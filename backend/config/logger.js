@@ -82,7 +82,7 @@ logger.logError = (message, error, context = {}) => {
     message,
     error: {
       message: error?.message,
-      stack: error.stack,
+      stack: error?.stack,
       name: error.name,
     },
     ...context,
