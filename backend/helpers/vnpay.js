@@ -2,6 +2,7 @@ import crypto from "crypto";
 import qs from "qs";
 import moment from "moment";
 import dotenv from "dotenv";
+import { paymentReturn } from "./paymentReturn.js";
 dotenv.config();
 
 const VNP_TMNCODE = process.env.VNP_TMNCODE;
@@ -25,7 +26,7 @@ function sortObject(obj) {
   return sorted;
 }
 
-export const createVNPAYPayment = (order, totalAmount) => {
+export const createVNPAYPayment = (order, totalAmount, client) => {
   const createDate = moment().format("YYYYMMDDHHmmss");
 
   let vnp_Params = {
@@ -38,7 +39,7 @@ export const createVNPAYPayment = (order, totalAmount) => {
     vnp_OrderInfo: `Thanh toan don hang ${order._id.toString()}`,
     vnp_OrderType: "other",
     vnp_Amount: Math.round(Number(totalAmount)) * 100,
-    vnp_ReturnUrl: `${process.env.CLIENT_URL}/order-success/${order._id.toString()}`,
+    vnp_ReturnUrl: paymentReturn(order, client),
     vnp_IpAddr: "127.0.0.1",
     vnp_CreateDate: createDate,
   };

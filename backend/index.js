@@ -23,7 +23,7 @@ app.use(helmet());
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin: [process.env.CLIENT_URL, process.env.MOBILE_WEB_URL].filter(Boolean),
     credentials: true,
   }),
 );

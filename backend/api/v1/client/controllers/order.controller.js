@@ -11,6 +11,7 @@ import Cart from "../../../../models/cart.model.js";
 import Review from "../../../../models/review.model.js";
 import crypto from "crypto";
 import { createMoMoPayment } from "../../../../helpers/momo.js";
+import { paymentClient } from "../../../../helpers/paymentReturn.js";
 import {
   createVNPAYPayment,
   verifyVNPAYCallback,
@@ -341,8 +342,9 @@ export const create = async (req, res) => {
         const payment = await createMoMoPayment(
           createdOrder,
           createdOrder.totalAmount,
+          paymentClient(req),
         );
-        if (payment)
+        if (payment?.payUrl)
           return res.status(201).json({
             message: "Tạo đơn hàng thành công",
             data: populatedOrder,
@@ -352,6 +354,7 @@ export const create = async (req, res) => {
         const paymentUrl = await createVNPAYPayment(
           createdOrder,
           createdOrder.totalAmount,
+          paymentClient(req),
         );
         if (paymentUrl)
           return res.status(201).json({
@@ -378,6 +381,23 @@ export const create = async (req, res) => {
     res.status(500).json({ message: "Lỗi hệ thống" });
   }
 };
+
+export const mobilePaymentReturn = (req, res) => {
+  const { orderId } = req.params;
+  if (!/^[\da-f]{24}$/i.test(orderId)) {
+    return res.status(400).json({ message: "Mã đơn hàng không hợp lệ" });
+  }
+  res.set("Cache-Control", "no-store").type("html").send(`<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm tra thanh toán</title><main><h1>Kiểm tra thanh toán</h1>
+<p>Mở ứng dụng Đặc Sản Ba Miền để xem trạng thái đơn hàng.</p>
+<a href="dacsanbamien://order-success/${orderId}">Quay lại ứng dụng</a></main></html>`);
+};
+
+const paidOrderUpdate = [{ $set: {
+  paymentStatus: "Paid",
+  orderStatus: { $cond: [{ $eq: ["$orderStatus", "Pending"] }, "Processing", "$orderStatus"] },
+} }];
 
 export const momoCallback = async (req, res) => {
   try {
@@ -413,24 +433,26 @@ export const momoCallback = async (req, res) => {
 
     const realOrderId = orderId.split("_")[0];
 
-    const order = await Order.findOne({ _id: realOrderId });
+    const order = await Order.findOne({ _id: realOrderId, paymentMethod: "MOMO" });
     if (!order) {
       return res.status(404).json({ message: "Không tìm thấy đơn hàng" });
     }
 
-    if (order.paymentStatus !== "Pending") {
+    if (Number(amount) !== order.totalAmount) {
+      return res.status(400).json({ message: "Số tiền thanh toán không hợp lệ" });
+    }
+
+    if (order.orderStatus === "Cancelled" || !["Pending", "Failed"].includes(order.paymentStatus)) {
       return res
         .status(200)
         .json({ message: "Đơn hàng đã được xử lý từ trước" });
     }
 
-    if (resultCode === 0) {
+    if (Number(resultCode) === 0) {
       await Order.updateOne(
-        { _id: realOrderId },
-        {
-          paymentStatus: "Paid",
-          orderStatus: "Processing",
-        },
+        { _id: realOrderId, paymentStatus: { $in: ["Pending", "Failed"] }, orderStatus: { $ne: "Cancelled" } },
+        paidOrderUpdate,
+        { updatePipeline: true },
       );
       logger.logInfo("MoMo IPN: Thanh toán thành công", {
         orderId: realOrderId,
@@ -440,7 +462,7 @@ export const momoCallback = async (req, res) => {
       });
     } else {
       await Order.updateOne(
-        { _id: realOrderId },
+        { _id: realOrderId, paymentStatus: "Pending", orderStatus: { $ne: "Cancelled" } },
         {
           paymentStatus: "Failed",
         },
@@ -477,7 +499,7 @@ export const vnpayIpn = async (req, res) => {
 
     const realOrderId = txnRef.split("_")[0];
 
-    const order = await Order.findOne({ _id: realOrderId });
+    const order = await Order.findOne({ _id: realOrderId, paymentMethod: "VNPAY" });
     if (!order) {
       return res
         .status(200)
@@ -495,7 +517,7 @@ export const vnpayIpn = async (req, res) => {
       return res.status(200).json({ RspCode: "04", Message: "Amount invalid" });
     }
 
-    if (order.paymentStatus !== "Pending") {
+    if (order.orderStatus === "Cancelled" || !["Pending", "Failed"].includes(order.paymentStatus)) {
       return res
         .status(200)
         .json({ RspCode: "02", Message: "Order already confirmed" });
@@ -503,8 +525,9 @@ export const vnpayIpn = async (req, res) => {
 
     if (responseCode === "00") {
       await Order.updateOne(
-        { _id: realOrderId },
-        { paymentStatus: "Paid", orderStatus: "Processing" },
+        { _id: realOrderId, paymentStatus: { $in: ["Pending", "Failed"] }, orderStatus: { $ne: "Cancelled" } },
+        paidOrderUpdate,
+        { updatePipeline: true },
       );
       logger.logInfo("VNPAY IPN: Thanh toán thành công", {
         orderId: realOrderId,
@@ -513,7 +536,10 @@ export const vnpayIpn = async (req, res) => {
         endpoint: req.originalUrl,
       });
     } else {
-      await Order.updateOne({ _id: realOrderId }, { paymentStatus: "Failed" });
+      await Order.updateOne(
+        { _id: realOrderId, paymentStatus: "Pending", orderStatus: { $ne: "Cancelled" } },
+        { paymentStatus: "Failed" },
+      );
       logger.logWarning("VNPAY IPN: Thanh toán thất bại", {
         orderId: realOrderId,
         responseCode: responseCode,
@@ -578,9 +604,9 @@ export const retryPayment = async (req, res) => {
     }
 
     if (order.paymentMethod === "MOMO") {
-      const momoResponse = await createMoMoPayment(order, order.totalAmount);
+      const momoResponse = await createMoMoPayment(order, order.totalAmount, paymentClient(req));
 
-      if (momoResponse) {
+      if (momoResponse?.payUrl) {
         return res.status(200).json({
           message: "Tạo link thanh toán lại thành công",
           paymentUrl: momoResponse.payUrl,
@@ -591,7 +617,7 @@ export const retryPayment = async (req, res) => {
           .json({ message: "Không thể tạo link thanh toán MoMo" });
       }
     } else if (order.paymentMethod === "VNPAY") {
-      const vnpayResponse = await createVNPAYPayment(order, order.totalAmount);
+      const vnpayResponse = await createVNPAYPayment(order, order.totalAmount, paymentClient(req));
 
       if (vnpayResponse) {
         return res.status(200).json({

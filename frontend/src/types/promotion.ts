@@ -1,4 +1,4 @@
-import type { Product } from "@/types/product";
+import type { Product } from "./product";
 
 export interface Promotion {
   _id: string;

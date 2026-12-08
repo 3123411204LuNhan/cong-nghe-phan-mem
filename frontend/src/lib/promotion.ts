@@ -1,4 +1,4 @@
-import type { AvailablePromotion, RankedPromotion } from "@/types/promotion";
+import type { AvailablePromotion, RankedPromotion } from "../types/promotion";
 
 // Cùng cách làm tròn, giới hạn và thứ tự tính với discountFor ở backend.
 export const rankPromotions = (

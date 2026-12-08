@@ -2,9 +2,10 @@ import axios from "axios";
 import crypto from "crypto";
 import logger from "../config/logger.js";
 import dotenv from "dotenv";
+import { paymentReturn } from "./paymentReturn.js";
 dotenv.config();
 
-export const createMoMoPayment = async (order, totalAmount) => {
+export const createMoMoPayment = async (order, totalAmount, client) => {
   const partnerCode = "MOMO";
   const accessKey = process.env.MOMO_ACCESS_KEY;
   const secretkey = process.env.MOMO_SECRET_KEY;
@@ -12,7 +13,7 @@ export const createMoMoPayment = async (order, totalAmount) => {
   const orderId = `${order._id.toString()}_${Date.now()}`;
   const orderInfo = `Thanh toan don hang ${order._id.toString()}`;
 
-  const redirectUrl = `${process.env.CLIENT_URL}/order-success/${order._id.toString()}`;
+  const redirectUrl = paymentReturn(order, client);
   const ipnUrl = `${process.env.SERVER_URL}/api/v1/order/momo-callback`;
   const amount = totalAmount;
   const requestType = "payWithMethod";

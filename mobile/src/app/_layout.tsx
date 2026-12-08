@@ -1,18 +1,25 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { View } from "react-native";
+import { useColors } from "@/components/customer/ui";
+import { ToastContainer } from "@/components/customer/ui";
+import { useCustomerStore } from "@/stores/useCustomerStore";
+import { useToastStore } from "@/stores/useToastStore";
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+const RootLayout = () => {
+  const c = useColors();
+  const restore = useCustomerStore((state) => state.restore);
+  const { toasts, dismissToast } = useToastStore();
+  useEffect(() => { void restore(); }, [restore]);
 
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <>
+      <StatusBar style="auto" />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }} />
+      <ToastContainer toasts={toasts} dismissToast={dismissToast} />
+    </>
   );
-}
+};
+
+export default RootLayout;

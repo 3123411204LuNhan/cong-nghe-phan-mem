@@ -6,7 +6,8 @@ const connect = async () => {
     await mongoose.connect(process.env.MONGO_URL);
     logger.logInfo("Connect Success!");
   } catch (error) {
-    logger.logError("Connect Error!");
+    logger.logError("Connect Error!", error);
+    throw error;
   }
 };
 
