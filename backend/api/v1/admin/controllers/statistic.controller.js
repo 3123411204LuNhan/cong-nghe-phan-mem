@@ -5,63 +5,44 @@ import {
   calculateRevenueByMonth,
   calculateRevenueByQuarter,
   calculateRevenueByYear,
+} from "../../../../helpers/dashboard.helper.js";
+import {
   calculateRevenueByStaff,
-  calculateRevenueByProductQuarter,
   calculateRevenueByCustomerYear,
   calculateRevenueByCustomerQuarter,
-} from "../../../../helpers/dashboard.helper.js";
+} from "../../../../helpers/statistic.helper.js";
 
-// [GET] /api/v1/admin/statistic
-export const statistic = async (req, res) => {
+// [GET] /api/v1/admin/statistic/revenue
+export const revenue = async (req, res) => {
   try {
     const currentYear = new Date().getFullYear();
 
-    // 1. Thống kê Thu/Chi/Lợi nhuận theo Tháng/Quý/Năm
-    const revenueByMonth = await calculateRevenueByMonth(currentYear);
-    const revenueByQuarter = await calculateRevenueByQuarter(currentYear);
-    const revenueByYear = await calculateRevenueByYear();
-
-    // 2. Doanh thu theo Nhân viên
-    const revenueByStaff = await calculateRevenueByStaff();
-
-    // 3. Doanh thu theo Sản phẩm theo Quý
-    const revenueByProductQuarter =
-      await calculateRevenueByProductQuarter(currentYear);
-
-    // 4. Doanh thu theo Khách hàng (Year/Quarter)
-    const revenueByCustomerYear = await calculateRevenueByCustomerYear();
-    const customerQuarterYear = req.query.customerYear
-      ? parseInt(req.query.customerYear)
-      : currentYear;
-    const revenueByCustomerQuarter =
-      await calculateRevenueByCustomerQuarter(customerQuarterYear);
+    const [revenueByMonth, revenueByQuarter, revenueByYear] = await Promise.all(
+      [
+        calculateRevenueByMonth(currentYear),
+        calculateRevenueByQuarter(currentYear),
+        calculateRevenueByYear(),
+      ],
+    );
 
     res.status(200).json({
-      message: "Lấy thống kê thành công",
+      message: "Lấy thống kê thu chi thành công",
       data: {
         revenueByMonth,
         revenueByQuarter,
         revenueByYear,
-        revenueByStaff,
-        revenueByProductQuarter,
-        revenueByCustomerYear,
-        revenueByCustomerQuarter,
       },
     });
   } catch (error) {
-    logger.logError("Lỗi khi gọi statistic", error, {
+    logger.logError("Lỗi khi gọi revenue statistic", error, {
       adminId: req.user?._id,
-      roleId: req.user?.roleId,
-      query: req.query,
       endpoint: req.originalUrl,
     });
-    res.status(500).json({
-      message: "Lỗi hệ thống",
-    });
+    res.status(500).json({ message: "Lỗi hệ thống" });
   }
 };
 
-// [GET] /api/v1/admin/statistic/products
+// [GET] /api/v1/admin/statistic/products (Top 5 sản phẩm)
 export const products = async (req, res) => {
   try {
     const mode = req.query.mode || "quarter";
@@ -84,7 +65,6 @@ export const products = async (req, res) => {
           ? { $ceil: { $divide: [month, 3] } }
           : { $year: { date: "$createdAt", timezone: "Asia/Ho_Chi_Minh" } };
 
-    // Xếp hạng theo số lượng trong đúng khoảng thời gian đang xem.
     const sales = await Order.aggregate([
       {
         $match: {
@@ -124,6 +104,7 @@ export const products = async (req, res) => {
     })
       .select("name")
       .lean();
+
     const firstOrder = await Order.findOne({ orderStatus: "Delivered" })
       .sort({ createdAt: 1 })
       .select("createdAt")
@@ -148,6 +129,7 @@ export const products = async (req, res) => {
         : mode === "quarter"
           ? ["Q1", "Q2", "Q3", "Q4"]
           : [String(year - 2), String(year - 1), String(year)];
+
     const data = sales.map((item) => {
       const product = productDetails.find(
         (product) => product._id.toString() === item._id.toString(),
@@ -175,7 +157,58 @@ export const products = async (req, res) => {
       data: { mode, year, periods, availableYears, products: data },
     });
   } catch (error) {
-    console.log("Lỗi khi gọi products statistic", error);
+    logger.logError("Lỗi khi gọi products statistic", error, {
+      adminId: req.user?._id,
+      query: req.query,
+      endpoint: req.originalUrl,
+    });
+    res.status(500).json({ message: "Lỗi hệ thống" });
+  }
+};
+
+// [GET] /api/v1/admin/statistic/staff
+export const staff = async (req, res) => {
+  try {
+    const revenueByStaff = await calculateRevenueByStaff();
+
+    res.status(200).json({
+      message: "Lấy thống kê nhân viên thành công",
+      data: revenueByStaff,
+    });
+  } catch (error) {
+    logger.logError("Lỗi khi gọi staff statistic", error, {
+      adminId: req.user?._id,
+      endpoint: req.originalUrl,
+    });
+    res.status(500).json({ message: "Lỗi hệ thống" });
+  }
+};
+
+// 4. [GET] /api/v1/admin/statistic/customers
+export const customers = async (req, res) => {
+  try {
+    const mode = req.query.mode || "year";
+    const year = parseInt(req.query.year) || new Date().getFullYear();
+
+    if (!["year", "quarter"].includes(mode)) {
+      return res.status(400).json({ message: "Chế độ thống kê không hợp lệ" });
+    }
+
+    const data =
+      mode === "quarter"
+        ? await calculateRevenueByCustomerQuarter(year)
+        : await calculateRevenueByCustomerYear();
+
+    res.status(200).json({
+      message: "Lấy thống kê khách hàng thành công",
+      data: { mode, year, customers: data },
+    });
+  } catch (error) {
+    logger.logError("Lỗi khi gọi customers statistic", error, {
+      adminId: req.user?._id,
+      query: req.query,
+      endpoint: req.originalUrl,
+    });
     res.status(500).json({ message: "Lỗi hệ thống" });
   }
 };

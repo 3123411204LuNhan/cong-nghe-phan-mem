@@ -1,15 +1,16 @@
 import { router, usePathname } from "expo-router";
 import { useRef, useState } from "react";
 import { errorMessage } from "@/services/client";
-import { customerService } from "@/services/customerService";
 import { useCustomerStore } from "@/stores/useCustomerStore";
+import { useToastStore } from "@/stores/useToastStore";
 import type { Product } from "@/types/customer";
 
-export const useAddProduct = () => {
+export const useAddProduct = (returnTo?: string) => {
   const pathname = usePathname();
   const user = useCustomerStore((state) => state.user);
   const ready = useCustomerStore((state) => state.ready);
-  const loadCart = useCustomerStore((state) => state.loadCart);
+  const addItem = useCustomerStore((state) => state.addItem);
+  const showToast = useToastStore((state) => state.showToast);
   const lock = useRef(false);
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -18,7 +19,7 @@ export const useAddProduct = () => {
   const add = async (product: Product, quantity = 1) => {
     if (lock.current || !ready) return;
     if (!user) {
-      router.push({ pathname: "/signin", params: { next: pathname } });
+      router.push({ pathname: "/signin", params: { next: returnTo ?? pathname, back: "1" } });
       return;
     }
     lock.current = true;
@@ -26,12 +27,15 @@ export const useAddProduct = () => {
     setFeedback("");
     setFailed(false);
     try {
-      await customerService.add(product._id, quantity);
-      setFeedback(`Đã thêm ${product.name} vào giỏ`);
-      try { await loadCart(); } catch (error) { console.error("Tải giỏ hàng", error); }
+      await addItem(product._id, quantity);
+      const message = `Đã thêm ${product.name} vào giỏ`;
+      setFeedback(message);
+      showToast(message, "success");
     } catch (error) {
       setFailed(true);
-      setFeedback(errorMessage(error));
+      const message = errorMessage(error);
+      setFeedback(message);
+      showToast(message, "error");
     } finally {
       lock.current = false;
       setBusy("");

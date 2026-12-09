@@ -1,6 +1,11 @@
 import api from "@/lib/adminAxios";
 
 export const adminStatisticService = {
+  getRevenueStats: async () => {
+    const response = await api.get("/admin/statistic/revenue");
+    return response.data;
+  },
+
   getProductStats: async (mode: "month" | "quarter" | "year", year: number) => {
     const response = await api.get("/admin/statistic/products", {
       params: { mode, year },
@@ -8,29 +13,15 @@ export const adminStatisticService = {
     return response.data;
   },
 
-  getStats: async (
-    startDate?: string,
-    endDate?: string,
-    month?: string,
-    customerYear?: number,
-  ) => {
-    const params = new URLSearchParams();
+  getStaffStats: async () => {
+    const response = await api.get("/admin/statistic/staff");
+    return response.data;
+  },
 
-    if (startDate && endDate) {
-      params.append("startDate", startDate);
-      params.append("endDate", endDate);
-    }
-
-    if (month !== undefined) {
-      params.append("month", month);
-    }
-
-    if (customerYear) {
-      params.append("customerYear", customerYear.toString());
-    }
-
-    const url = `/admin/statistic${params.toString() ? `?${params.toString()}` : ""}`;
-    const response = await api.get(url);
+  getCustomerStats: async (mode: "year" | "quarter", year: number) => {
+    const response = await api.get("/admin/statistic/customers", {
+      params: { mode, year },
+    });
     return response.data;
   },
 };

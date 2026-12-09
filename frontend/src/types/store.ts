@@ -25,6 +25,12 @@ import type { Socket } from "socket.io-client";
 import type { Conversation, Message } from "./chat";
 import type { Supplier } from "./supplier";
 import type { StockReceipt, StockReceiptItem } from "./stockReceipt";
+import type {
+  CustomerStatsData,
+  ProductStatsData,
+  RevenuePeriodItem,
+  StaffStatItem,
+} from "./statistic";
 
 export interface AuthState {
   accessToken: string | null;
@@ -323,7 +329,7 @@ export interface AdminDashboardState {
   };
   loading: boolean;
 
-  fetchStats: (
+  fetchDashboard: (
     startDate?: string,
     endDate?: string,
     month?: string,
@@ -578,7 +584,10 @@ export interface AdminCustomerStore {
   totalPages: number;
   importing: boolean;
   downloadImportTemplate: () => Promise<void>;
-  importCustomers: (file: File, mode: "preview" | "import") => Promise<CustomerImportResult>;
+  importCustomers: (
+    file: File,
+    mode: "preview" | "import",
+  ) => Promise<CustomerImportResult>;
 
   fetchCustomers: (
     keyword?: string,
@@ -817,72 +826,32 @@ export interface AdminReviewStore {
 }
 
 export interface AdminStatisticState {
-  productStats: {
-    mode: "month" | "quarter" | "year";
-    year: number;
-    periods: string[];
-    availableYears: number[];
-    products: Array<{
-      productId: string;
-      productName: string;
-      periods: Record<string, { quantity: number; revenue: number }>;
-      totalQuantity: number;
-      totalRevenue: number;
-    }>;
-  } | null;
+  // 1. Thu - Chi - Lợi nhuận
+  revenueStats: {
+    revenueByMonth: RevenuePeriodItem[];
+    revenueByQuarter: RevenuePeriodItem[];
+    revenueByYear: RevenuePeriodItem[];
+  };
+  revenueLoading: boolean;
+  fetchRevenueStats: () => Promise<void>;
+
+  // 2. Top 5 Sản phẩm
+  productStats: ProductStatsData | null;
   productsLoading: boolean;
   fetchProductStats: (
     mode: "month" | "quarter" | "year",
     year: number,
   ) => Promise<void>;
-  stats: {
-    revenueByMonth?: Array<{
-      month: string;
-      revenue: number;
-      cost: number;
-      profit: number;
-    }>;
-    revenueByQuarter?: Array<{
-      quarter: string;
-      revenue: number;
-      cost: number;
-      profit: number;
-    }>;
-    revenueByYear?: Array<{
-      year: string;
-      revenue: number;
-      cost: number;
-      profit: number;
-    }>;
-    revenueByStaff?: Array<{
-      staffId: string;
-      staffName: string;
-      years: Record<number, number>;
-    }>;
-    revenueByProductQuarter?: Array<{
-      productId: string;
-      productName: string;
-      quarters: Record<string, number>;
-    }>;
-    revenueByCustomerYear?: Array<{
-      customerId: string;
-      customerName: string;
-      years: Record<number, number>;
-    }>;
-    revenueByCustomerQuarter?: Array<{
-      customerId: string;
-      customerName: string;
-      quarters: Record<string, number>;
-    }>;
-  };
-  loading: boolean;
 
-  fetchStats: (
-    startDate?: string,
-    endDate?: string,
-    month?: string,
-    customerYear?: number,
-  ) => Promise<void>;
+  // 3. Doanh thu theo Nhân viên
+  staffStats: StaffStatItem[];
+  staffLoading: boolean;
+  fetchStaffStats: () => Promise<void>;
+
+  // 4. Top 10 Khách hàng
+  customerStats: CustomerStatsData | null;
+  customersLoading: boolean;
+  fetchCustomerStats: (mode: "year" | "quarter", year: number) => Promise<void>;
 }
 
 export interface AdminPromotionState {

@@ -1,9 +1,7 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { View } from "react-native";
-import { useColors } from "@/components/customer/ui";
-import { ToastContainer } from "@/components/customer/ui";
+import { ToastContainer, useColors } from "@/components/customer/ui";
 import { useCustomerStore } from "@/stores/useCustomerStore";
 import { useToastStore } from "@/stores/useToastStore";
 

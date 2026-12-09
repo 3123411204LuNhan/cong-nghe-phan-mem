@@ -1,7 +1,7 @@
 import api from "@/lib/adminAxios";
 
 export const adminDashboardService = {
-  getStats: async (
+  getDashboard: async (
     startDate?: string,
     endDate?: string,
     month?: string,

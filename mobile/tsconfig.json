@@ -3,6 +3,8 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
+      "@/types/promotion": ["../frontend/src/types/promotion.ts"],
+      "@/types/product": ["../frontend/src/types/product.ts"],
       "@/*": [
         "./src/*"
       ],

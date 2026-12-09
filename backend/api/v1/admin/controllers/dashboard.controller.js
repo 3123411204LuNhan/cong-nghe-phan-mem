@@ -4,7 +4,6 @@ import Order from "../../../../models/order.model.js";
 import Category from "../../../../models/category.model.js";
 import logger from "../../../../config/logger.js";
 import {
-  calculateRevenueByMonth,
   calculateRevenueByQuarter,
   calculateRevenueByYear,
 } from "../../../../helpers/dashboard.helper.js";

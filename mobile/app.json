@@ -20,6 +20,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-secure-store",
       ["expo-image-picker", { "photosPermission": "Cho phép Đặc Sản Ba Miền chọn ảnh đại diện và ảnh đánh giá.", "cameraPermission": false, "microphonePermission": false }],
       [
         "expo-splash-screen",

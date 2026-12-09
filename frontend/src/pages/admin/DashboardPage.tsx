@@ -53,15 +53,15 @@ const DashboardPage = () => {
   // Tách biệt trạng thái loading cục bộ cho biểu đồ tròn
   const [isPieLoading, setIsPieLoading] = useState(false);
 
-  const { stats, loading, fetchStats } = useAdminDashboardStore();
+  const { stats, loading, fetchDashboard } = useAdminDashboardStore();
 
   useEffect(() => {
-    fetchStats();
-  }, [fetchStats]);
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const handleFilterRevenue = () => {
     if (startDate && endDate) {
-      fetchStats(startDate, endDate);
+      fetchDashboard(startDate, endDate);
     }
   };
 
@@ -71,10 +71,10 @@ const DashboardPage = () => {
 
     try {
       if (value === "Cả năm") {
-        await fetchStats(undefined, undefined, "all");
+        await fetchDashboard(undefined, undefined, "all");
       } else {
         const monthNum = value.replace("Tháng ", "");
-        await fetchStats(undefined, undefined, monthNum);
+        await fetchDashboard(undefined, undefined, monthNum);
       }
     } finally {
       setIsPieLoading(false);

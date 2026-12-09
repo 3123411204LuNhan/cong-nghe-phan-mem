@@ -2,6 +2,10 @@ import express from "express";
 const router = express.Router();
 
 import * as controller from "../controllers/promotion.controller.js";
+import { requireAuth } from "../middlewares/auth.middleware.js";
+
+router.get("/highlight", controller.getPromotionHighlight);
+router.use(requireAuth);
 
 router.get("/collectible", controller.getCollectibleVouchers);
 

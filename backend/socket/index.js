@@ -8,10 +8,10 @@ import logger from "../config/logger.js";
 
 let io;
 
-export const initSocket = (server) => {
+export const initSocket = (server, clientOrigins) => {
   io = new Server(server, {
     cors: {
-      origin: process.env.CLIENT_URL,
+      origin: clientOrigins,
       credentials: true,
     },
   });

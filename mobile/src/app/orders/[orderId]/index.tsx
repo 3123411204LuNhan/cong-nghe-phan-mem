@@ -1,14 +1,11 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { AppState, StyleSheet, View } from "react-native";
-import { confirmAction } from "@/components/customer/confirm";
-import { orderStates, paymentNames, paymentStates } from "@/components/customer/orderPresentation";
+import { canCancelOrder, canPayOrder, orderStates, paymentNames, paymentStates } from "@/components/customer/orderPresentation";
 import { Button, Copy, date, Icon, Loading, money, Notice, Panel, Photo, Row, Screen, SignInRequired, styles, useColors } from "@/components/customer/ui";
-import { useAction } from "@/hooks/useAction";
+import { useOrderActions } from "@/hooks/useOrderActions";
 import { useRequest } from "@/hooks/useRequest";
-import { useToast } from "@/hooks/useToast";
-import { customerService } from "@/services/customerService";
-import { openPayment } from "@/services/payment";
+import { orderService } from "@/services/orderService";
 import { useCustomerStore } from "@/stores/useCustomerStore";
 import type { Order } from "@/types/customer";
 
@@ -18,11 +15,10 @@ const OrderDetail = () => {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const { user, ready } = useCustomerStore();
   const c = useColors();
-  const request = useRequest(useCallback(() => user ? customerService.order(orderId) : Promise.resolve(undefined), [user, orderId]));
-  const { busy, error, notice, run } = useAction();
+  const request = useRequest(useCallback(() => user ? orderService.detail(orderId) : Promise.resolve(undefined), [user, orderId]));
   const { data: order, reload } = request;
-  const { showToast } = useToast();
-  const canPay = !!order && order.paymentMethod !== "COD" && order.orderStatus !== "Cancelled" && ["Pending", "Failed"].includes(order.paymentStatus);
+  const { busy, error, pay, cancel, reorder } = useOrderActions(reload);
+  const canPay = !!order && canPayOrder(order);
 
   useEffect(() => {
     if (!canPay) return;
@@ -64,27 +60,16 @@ const OrderDetail = () => {
         <Row label={paymentNames[order.paymentMethod]} value={paymentStates[order.paymentStatus]} />
         {canPay && <>
           <Button label="Kiểm tra trạng thái" mode="secondary" busy={request.loading} disabled={!!busy} onPress={reload} />
-          <Button label="Tiếp tục thanh toán" busy={busy === "payment"} disabled={!!busy} onPress={() => void run("payment", async () => {
-            const url = await customerService.retry(orderId);
-            await openPayment(url);
-            reload();
-          })} />
+          <Button label="Tiếp tục thanh toán" busy={busy === `pay:${orderId}`} disabled={!!busy} onPress={() => pay(orderId)} />
         </>}
       </Panel>
       {!!error && <Copy tone="primary" accessibilityRole="alert">{error}</Copy>}
-      {!!notice && <Copy tone="green" accessibilityLiveRegion="polite">{notice}</Copy>}
-      {order.orderStatus === "Pending" && order.paymentStatus !== "Paid" && <Button label="Hủy đơn hàng" mode="ghost" busy={busy === "cancel"} disabled={!!busy}
-        onPress={() => confirmAction("Bạn có muốn hủy đơn hàng này?", () => void run("cancel", async () => { await customerService.cancel(orderId); reload(); }, "Đã hủy đơn hàng."))} />}
+      {canCancelOrder(order) && <Button label="Hủy đơn hàng" mode="ghost" busy={busy === `cancel:${orderId}`} disabled={!!busy}
+        onPress={() => cancel(orderId)} />}
       {order.orderStatus === "Delivered" && <Button label={order.hasReviewed ? "Xem đánh giá của tôi" : "Đánh giá món ăn"}
         icon="star-outline" onPress={() => router.push({ pathname: order.hasReviewed ? "/orders/[orderId]/reviews" : "/orders/[orderId]/review", params: { orderId } })} />}
-      {order.orderStatus === "Delivered" && <Button label="Đặt lại món" icon="refresh" mode="secondary" onPress={() => void run("reorder", async () => {
-        for (const row of order.items) {
-          if (row.productId?._id) await customerService.add(row.productId._id, row.quantity);
-        }
-        await new Promise((r) => setTimeout(r, 300));
-        router.replace("/cart");
-        showToast("Đã thêm món vào giỏ hàng", "success");
-      })} />}
+      {order.orderStatus === "Delivered" && <Button label="Đặt lại món" icon="refresh" mode="secondary"
+        busy={busy === `reorder:${orderId}`} disabled={!!busy} onPress={() => reorder(order)} />}
     </>}
   </Screen>;
 };

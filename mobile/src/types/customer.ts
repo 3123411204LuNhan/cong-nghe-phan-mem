@@ -1,3 +1,5 @@
+import type { Product } from "../../../frontend/src/types/product";
+
 export type { Product } from "../../../frontend/src/types/product";
 export type { Blog } from "../../../frontend/src/types/blog";
 export type { Review } from "../../../frontend/src/types/review";
@@ -5,7 +7,6 @@ export type { Order, CreateOrderData } from "../../../frontend/src/types/order";
 export type { User } from "../../../frontend/src/types/user";
 export type { AvailablePromotion, Promotion, CalculateDiscountResponse } from "../../../frontend/src/types/promotion";
 export type { Conversation, Message } from "../../../frontend/src/types/chat";
-import type { Product } from "../../../frontend/src/types/product";
 
 export interface Category {
   _id: string;
@@ -21,6 +22,18 @@ export interface Cart {
 export interface Page<T> {
   data: T[];
   totalPages: number;
+  totalItems?: number;
+}
+
+export interface PromotionHighlight {
+  code: string;
+  title: string;
+  endDate: string;
+  minOrderValue: number;
+  maxOrderValue: number | null;
+  discountType: "percentage" | "fixed";
+  discountValue: number;
+  maxDiscountAmount: number | null;
 }
 
 export interface ProductFilters {
@@ -32,4 +45,5 @@ export interface ProductFilters {
   maxPrice?: string;
   hasPromotion?: string;
   page?: number;
+  limit?: number;
 }

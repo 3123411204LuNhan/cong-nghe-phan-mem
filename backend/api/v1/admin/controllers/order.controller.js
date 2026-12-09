@@ -2,6 +2,98 @@ import Order from "../../../../models/order.model.js";
 import Product from "../../../../models/product.model.js";
 import logger from "../../../../config/logger.js";
 
+const ALLOWED_ADVANCED_FIELDS = {
+  totalAmount: "number",
+  discountAmount: "number",
+  shippingFee: "number",
+  orderStatus: "string",
+  paymentStatus: "string",
+  paymentMethod: "string",
+  "shippingAddress.recipient": "string",
+  "shippingAddress.phone": "string",
+  "shippingAddress.address": "string",
+  createdAt: "date",
+};
+
+const escapeRegex = (str) =>
+  String(str)
+    .normalize("NFC")
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const buildAdvancedCondition = (condition) => {
+  if (!condition || typeof condition !== "object") return null;
+
+  const { field, operator, value } = condition;
+  const fieldType = ALLOWED_ADVANCED_FIELDS[field];
+  if (!fieldType || value === undefined || value === null) return null;
+
+  if (fieldType === "number") {
+    if (String(value).trim() === "") return null;
+    const num = Number(value);
+    if (Number.isNaN(num)) return null;
+
+    switch (operator) {
+      case "eq":
+        return { [field]: num };
+      case "ne":
+        return { [field]: { $ne: num } };
+      case "gt":
+        return { [field]: { $gt: num } };
+      case "gte":
+        return { [field]: { $gte: num } };
+      case "lt":
+        return { [field]: { $lt: num } };
+      case "lte":
+        return { [field]: { $lte: num } };
+      default:
+        return null;
+    }
+  }
+
+  if (fieldType === "date") {
+    if (!String(value).trim()) return null;
+    const start = new Date(value);
+    if (Number.isNaN(start.getTime())) return null;
+    start.setHours(0, 0, 0, 0);
+
+    const end = new Date(value);
+    end.setHours(23, 59, 59, 999);
+
+    switch (operator) {
+      case "eq":
+        return { [field]: { $gte: start, $lte: end } };
+      case "ne":
+        return {
+          $or: [{ [field]: { $lt: start } }, { [field]: { $gt: end } }],
+        };
+      case "gt":
+        return { [field]: { $gt: end } };
+      case "gte":
+        return { [field]: { $gte: start } };
+      case "lt":
+        return { [field]: { $lt: start } };
+      case "lte":
+        return { [field]: { $lte: end } };
+      default:
+        return null;
+    }
+  }
+
+  const strVal = String(value).trim().normalize("NFC");
+  if (!strVal) return null;
+
+  switch (operator) {
+    case "eq":
+      return { [field]: strVal };
+    case "ne":
+      return { [field]: { $ne: strVal } };
+    case "contains":
+      return { [field]: new RegExp(escapeRegex(strVal), "i") };
+    default:
+      return null;
+  }
+};
+
 // [GET] /api/v1/admin/order
 export const list = async (req, res) => {
   try {
@@ -9,50 +101,75 @@ export const list = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
-    const filter = {};
+    const baseConditions = [];
 
     if (req.query.orderStatus) {
-      filter.orderStatus = req.query.orderStatus;
+      baseConditions.push({ orderStatus: req.query.orderStatus });
     }
 
     if (req.query.paymentStatus) {
-      filter.paymentStatus = req.query.paymentStatus;
+      baseConditions.push({ paymentStatus: req.query.paymentStatus });
     }
 
     if (req.query.startDate || req.query.endDate) {
-      filter.createdAt = {};
+      const createdAtFilter = {};
       if (req.query.startDate) {
-        filter.createdAt.$gte = new Date(req.query.startDate);
+        createdAtFilter.$gte = new Date(req.query.startDate);
       }
       if (req.query.endDate) {
         const endDate = new Date(req.query.endDate);
         endDate.setHours(23, 59, 59, 999);
-        filter.createdAt.$lte = endDate;
+        createdAtFilter.$lte = endDate;
       }
+      baseConditions.push({ createdAt: createdAtFilter });
     }
 
     if (req.query.search) {
-      const sanitizedSearch = String(req.query.search)
-        .normalize("NFC")
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
+      const sanitizedSearch = escapeRegex(req.query.search);
       const searchRegex = new RegExp(sanitizedSearch, "i");
 
-      filter.$or = [
-        // 2. Tìm kiếm theo mã đơn hàng (_id): Phải convert ObjectId thành String mới dùng Regex được
-        {
-          $expr: {
-            $regexMatch: {
-              input: { $toString: "$_id" },
-              regex: sanitizedSearch,
-              options: "i",
+      baseConditions.push({
+        $or: [
+          {
+            $expr: {
+              $regexMatch: {
+                input: { $toString: "$_id" },
+                regex: sanitizedSearch,
+                options: "i",
+              },
             },
           },
-        },
-        { "shippingAddress.recipient": searchRegex },
-        { "shippingAddress.phone": searchRegex },
-      ];
+          { "shippingAddress.recipient": searchRegex },
+          { "shippingAddress.phone": searchRegex },
+        ],
+      });
     }
+
+    // Tìm kiếm nâng cao kết hợp AND / OR
+    if (req.query.advancedConditions) {
+      try {
+        const parsedConditions = JSON.parse(
+          String(req.query.advancedConditions),
+        );
+        if (Array.isArray(parsedConditions)) {
+          const advQueries = parsedConditions
+            .map(buildAdvancedCondition)
+            .filter(Boolean);
+
+          if (advQueries.length > 0) {
+            const logicOperator =
+              req.query.advancedLogic === "OR" ? "$or" : "$and";
+            baseConditions.push({ [logicOperator]: advQueries });
+          }
+        }
+      } catch {
+        return res.status(400).json({
+          message: "Dữ liệu bộ lọc nâng cao không hợp lệ",
+        });
+      }
+    }
+
+    const filter = baseConditions.length > 0 ? { $and: baseConditions } : {};
 
     const [data, totalItems] = await Promise.all([
       Order.find(filter)
@@ -192,7 +309,6 @@ export const updateStatus = async (req, res) => {
       });
     }
 
-    // Validate logic chuyển trạng thái
     const validTransitions = {
       Pending: ["Processing", "Cancelled"],
       Processing: ["Shipped", "Cancelled"],
@@ -220,7 +336,6 @@ export const updateStatus = async (req, res) => {
       updatePayload.paymentStatus = paymentStatus;
     }
 
-    // Auto: COD + Delivered → Paid
     if (
       orderStatus === "Delivered" &&
       existedOrder.paymentMethod === "COD" &&
@@ -242,7 +357,6 @@ export const updateStatus = async (req, res) => {
         .json({ message: "Đơn hàng vừa được cập nhật. Vui lòng tải lại" });
     }
     if (orderStatus === "Cancelled") {
-      // Chỉ request đổi trạng thái thành công mới được hoàn kho.
       for (const item of existedOrder.items) {
         await Product.updateOne(
           { _id: item.productId, deleted: false },

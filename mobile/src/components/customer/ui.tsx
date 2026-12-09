@@ -1,11 +1,12 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Image, type ImageSource } from "expo-image";
 import { router } from "expo-router";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View, type ColorValue, type TextInputProps, type TextProps, type ViewProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { palettes } from "@/constants/customerTheme";
 import { webUrl } from "@/services/client";
+import { localPhoto } from "./localPhoto";
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 export const useColors = () => palettes[useColorScheme() === "dark" ? "dark" : "light"];
@@ -72,8 +73,12 @@ export const Panel = ({ style, ...props }: ViewProps) => {
 
 export const Photo = ({ source, label, ratio = 4 / 3 }: { source?: string | number | ImageSource; label?: string; ratio?: number }) => {
   const c = useColors();
-  const resolved = typeof source === "string" && source.startsWith("/") && !source.startsWith("//") ? `${webUrl}${source}` : source;
-  return <Image source={resolved || banner} accessibilityLabel={label} accessible={!!label} contentFit="cover"
+  const [failed, setFailed] = useState<typeof source>();
+  const isLocalPath = typeof source === "string" && source.startsWith("/") && !source.startsWith("//");
+  const resolved = isLocalPath ? localPhoto(source) ?? `${webUrl}${source}` : source;
+  const fallback = isLocalPath && Platform.OS === "web" && webUrl ? `${webUrl}${source}` : banner;
+  return <Image source={(failed && failed === source ? fallback : resolved) || banner}
+    onError={() => setFailed(source)} accessibilityLabel={label} accessible={!!label} contentFit="cover"
     style={{ width: "100%", aspectRatio: ratio, backgroundColor: c.tint }} cachePolicy="memory-disk" />;
 };
 
@@ -113,11 +118,11 @@ export const ToastContainer = ({ toasts, dismissToast }: {
 }) => {
   const c = useColors();
   return (
-    <View style={[styles.flex, { position: "absolute", top: 80, right: 16, zIndex: 1000 }]}>
+    <View pointerEvents="box-none" style={{ position: "absolute", top: 80, right: 16, left: 16, zIndex: 1000, alignItems: "flex-end" }}>
       {toasts.map((toast) => (
         <Panel key={toast.id} style={[styles.toast, { borderColor: toast.type === "success" ? c.green : c.primary, backgroundColor: toast.type === "success" ? "rgba(40,88,65,0.95)" : "rgba(181,28,0,0.95)" }]}>
           <Copy variant="small" style={{ color: toast.type === "success" ? "#A1D8B6" : "#FFAE99" }}>{toast.message}</Copy>
-          <Button label="×" mode="ghost" iconOnly busy={false} disabled={false} onPress={() => dismissToast(toast.id)} />
+          <Button label="Đóng thông báo" icon="close" mode="ghost" iconOnly onPress={() => dismissToast(toast.id)} />
         </Panel>
       ))}
     </View>

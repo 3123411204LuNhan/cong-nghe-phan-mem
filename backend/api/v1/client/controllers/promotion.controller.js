@@ -17,6 +17,46 @@ const active = (parent) =>
   parent.status === "active" &&
   parent.startDate <= new Date() &&
   parent.endDate >= new Date();
+
+export const getPromotionHighlight = async (req, res) => {
+  try {
+    const rules = await OrderPromotion.find({
+      deleted: false,
+      $or: [
+        { usageLimit: null },
+        { $expr: { $lt: ["$usedCount", "$usageLimit"] } },
+      ],
+    })
+      .populate({
+        path: "promotionId",
+        match: activeFilter(),
+        select: "code title endDate",
+      })
+      .sort({ minOrderValue: 1, _id: 1 })
+      .lean();
+    const rule = rules.find(
+      (item) => item.promotionId && item.discountValue > 0,
+    );
+    const data = rule
+      ? {
+          code: rule.promotionId.code,
+          title: rule.promotionId.title,
+          endDate: rule.promotionId.endDate,
+          minOrderValue: rule.minOrderValue,
+          maxOrderValue: rule.maxOrderValue,
+          discountType: rule.discountType,
+          discountValue: rule.discountValue,
+          maxDiscountAmount: rule.maxDiscountAmount,
+        }
+      : null;
+    res.status(200).json({ message: "Lấy ưu đãi nổi bật thành công", data });
+  } catch (error) {
+    logger.logError("Lỗi khi gọi getPromotionHighlight", error, {
+      endpoint: req.originalUrl,
+    });
+    res.status(500).json({ message: "Lỗi hệ thống" });
+  }
+};
 // Dùng chung cho xem trước và checkout để hai nơi tính cùng một mức giảm.
 export const resolveCheckoutPromotions = async ({
   customerId,

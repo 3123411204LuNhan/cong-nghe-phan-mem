@@ -67,6 +67,8 @@ export const list = async (req, res) => {
           const productsWithPromo = blog.relatedProducts.map((product) => ({
             ...product,
             activePromotion: promoMap[product._id.toString()] || null,
+            originalPrice: product.price,
+            discountedPrice: promoMap[product._id.toString()]?.discountedPrice ?? product.price,
           }));
 
           return { ...blog, relatedProducts: productsWithPromo };
@@ -129,6 +131,8 @@ export const detail = async (req, res) => {
       blog.relatedProducts = blog.relatedProducts.map((product) => ({
         ...product,
         activePromotion: promoMap[product._id.toString()] || null,
+        originalPrice: product.price,
+        discountedPrice: promoMap[product._id.toString()]?.discountedPrice ?? product.price,
       }));
     }
 

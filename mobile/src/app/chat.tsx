@@ -13,11 +13,35 @@ const stateNames: Record<Conversation["status"], string> = {
 };
 
 const Chat = () => {
-  const c = useColors();
   const { user, ready } = useCustomerStore();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [guest, setGuest] = useState<{ name: string; phone: string }>();
+  const [issue, setIssue] = useState("");
+  const userId = user?._id;
+
+  if (ready && (userId || guest)) {
+    return <ChatConversation key={userId ?? guest?.phone} userId={userId} guest={guest} />;
+  }
+
+  return <Screen title="Hỗ trợ khách hàng">
+    {!ready ? <Loading /> : <Panel>
+      <Copy variant="heading">Bắt đầu trò chuyện</Copy>
+      <Copy tone="muted">Hỏi về món ăn, đơn hàng hoặc yêu cầu nhân viên tư vấn.</Copy>
+      <Field label="Tên của bạn" value={name} onChangeText={setName} />
+      <Field label="Số điện thoại" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      {!!issue && <Copy tone="primary" accessibilityRole="alert">{issue}</Copy>}
+      <Button label="Bắt đầu chat" onPress={() => {
+        if (!name.trim() || !phonePattern.test(phone.trim())) { setIssue("Nhập tên và số điện thoại Việt Nam gồm 10 chữ số."); return; }
+        setIssue("");
+        setGuest({ name: name.trim(), phone: phone.trim() });
+      }} />
+    </Panel>}
+  </Screen>;
+};
+
+const ChatConversation = ({ userId, guest }: { userId?: string; guest?: { name: string; phone: string } }) => {
+  const c = useColors();
   const [message, setMessage] = useState("");
   const [items, setItems] = useState<Message[]>([]);
   const [connected, setConnected] = useState(false);
@@ -27,18 +51,11 @@ const Chat = () => {
   const [revision, setRevision] = useState(0);
   const socket = useRef<Socket | null>(null);
   const list = useRef<FlatList<Message>>(null);
-  const active = ready && (user || guest);
-  const userId = user?._id;
 
   useEffect(() => {
-    if (!ready || (!userId && !guest)) return;
     let disposed = false;
+    let refreshed = false;
     let client: Socket | undefined;
-    setIssue("");
-    setItems([]);
-    setStatus("bot");
-    setTyping(false);
-    setConnected(false);
     void chatService.connect(userId ? undefined : guest).then((connection) => {
       if (disposed) { connection.disconnect(); return; }
       client = connection;
@@ -47,7 +64,8 @@ const Chat = () => {
       connection.on("disconnect", () => { setConnected(false); setTyping(false); });
       connection.on("connect_error", () => {
         setIssue("Chưa kết nối được hỗ trợ. Vui lòng thử lại.");
-        if (userId && !connection.active) {
+        if (userId && !refreshed && !connection.active) {
+          refreshed = true;
           void refreshAccess().then(() => {
             if (!disposed) { connection.auth = { token: getAccessToken() }; connection.connect(); }
           }).catch(() => undefined);
@@ -69,7 +87,7 @@ const Chat = () => {
       connection.connect();
     }).catch((error: unknown) => { if (!disposed) setIssue(errorMessage(error)); });
     return () => { disposed = true; client?.removeAllListeners(); client?.disconnect(); socket.current = null; };
-  }, [ready, userId, guest, revision]);
+  }, [userId, guest, revision]);
 
   const send = () => {
     const content = message.trim();
@@ -79,22 +97,6 @@ const Chat = () => {
     socket.current.emit("client:sendMessage", { message: content });
     setMessage("");
   };
-
-  if (!active) {
-    return <Screen title="Hỗ trợ khách hàng">
-      {!ready ? <Loading /> : <Panel>
-        <Copy variant="heading">Bắt đầu trò chuyện</Copy>
-        <Copy tone="muted">Hỏi về món ăn, đơn hàng hoặc yêu cầu nhân viên tư vấn.</Copy>
-        <Field label="Tên của bạn" value={name} onChangeText={setName} />
-        <Field label="Số điện thoại" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-        {!!issue && <Copy tone="primary" accessibilityRole="alert">{issue}</Copy>}
-        <Button label="Bắt đầu chat" onPress={() => {
-          if (!name.trim() || !phonePattern.test(phone.trim())) { setIssue("Nhập tên và số điện thoại Việt Nam gồm 10 chữ số."); return; }
-          setGuest({ name: name.trim(), phone: phone.trim() });
-        }} />
-      </Panel>}
-    </Screen>;
-  }
 
   return <Screen title="Hỗ trợ khách hàng" scroll={false} footer={<>
     {!!issue && <Copy variant="small" tone="primary" accessibilityRole="alert">{issue}</Copy>}

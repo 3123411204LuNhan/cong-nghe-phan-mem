@@ -19,6 +19,28 @@ import { sendEmail } from "../../../../helpers/mailer.js";
 import { orderConfirmationTemplate } from "../../../../helpers/orderConfirmation.template.js";
 import logger from "../../../../config/logger.js";
 
+const paymentReturnUrl = (req, orderId) => {
+  if (req.get("X-Client-Platform") === "mobile" && process.env.SERVER_URL) {
+    return `${process.env.SERVER_URL.replace(/\/$/, "")}/api/v1/order/mobile-return/${orderId}`;
+  }
+  const origin = req.get("origin");
+  if (req.app.locals.mobileWebOrigins?.includes(origin)) {
+    return `${origin}/order-success/${orderId}`;
+  }
+};
+
+export const mobilePaymentReturn = (req, res) => {
+  const { orderId } = req.params;
+  if (!/^[a-f\d]{24}$/i.test(orderId)) {
+    return res.status(400).json({ message: "Mã đơn hàng không hợp lệ" });
+  }
+  res.set("Cache-Control", "no-store").type("html").send(`<!doctype html>
+    <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Đặc Sản Ba Miền</title>
+    <main><h1>Kiểm tra thanh toán</h1><p>Mở ứng dụng để xem trạng thái đơn hàng.</p>
+    <a href="dacsanbamien://order-success/${orderId}">Mở Đặc Sản Ba Miền</a></main></html>`);
+};
+
 // [POST] /api/v1/order
 export const create = async (req, res) => {
   const reservedProducts = [];
@@ -341,8 +363,9 @@ export const create = async (req, res) => {
         const payment = await createMoMoPayment(
           createdOrder,
           createdOrder.totalAmount,
+          paymentReturnUrl(req, createdOrder._id),
         );
-        if (payment)
+        if (payment?.payUrl)
           return res.status(201).json({
             message: "Tạo đơn hàng thành công",
             data: populatedOrder,
@@ -352,6 +375,7 @@ export const create = async (req, res) => {
         const paymentUrl = await createVNPAYPayment(
           createdOrder,
           createdOrder.totalAmount,
+          paymentReturnUrl(req, createdOrder._id),
         );
         if (paymentUrl)
           return res.status(201).json({
@@ -413,25 +437,41 @@ export const momoCallback = async (req, res) => {
 
     const realOrderId = orderId.split("_")[0];
 
-    const order = await Order.findOne({ _id: realOrderId });
+    const order = await Order.findOne({
+      _id: realOrderId,
+      paymentMethod: "MOMO",
+      deleted: { $ne: true },
+    });
     if (!order) {
       return res.status(404).json({ message: "Không tìm thấy đơn hàng" });
     }
 
-    if (order.paymentStatus !== "Pending") {
+    if (Math.round(order.totalAmount) !== Number(amount)) {
+      return res
+        .status(400)
+        .json({ message: "Số tiền thanh toán không hợp lệ" });
+    }
+    const paid = Number(resultCode) === 0;
+    const updated = await Order.updateOne(
+      {
+        _id: order._id,
+        deleted: { $ne: true },
+        orderStatus: "Pending",
+        paymentStatus: paid ? { $in: ["Pending", "Failed"] } : "Pending",
+      },
+      {
+        $set: paid
+          ? { paymentStatus: "Paid", orderStatus: "Processing" }
+          : { paymentStatus: "Failed" },
+      },
+    );
+    if (!updated.modifiedCount) {
       return res
         .status(200)
         .json({ message: "Đơn hàng đã được xử lý từ trước" });
     }
 
-    if (resultCode === 0) {
-      await Order.updateOne(
-        { _id: realOrderId },
-        {
-          paymentStatus: "Paid",
-          orderStatus: "Processing",
-        },
-      );
+    if (paid) {
       logger.logInfo("MoMo IPN: Thanh toán thành công", {
         orderId: realOrderId,
         transId: transId,
@@ -439,12 +479,6 @@ export const momoCallback = async (req, res) => {
         endpoint: req.originalUrl,
       });
     } else {
-      await Order.updateOne(
-        { _id: realOrderId },
-        {
-          paymentStatus: "Failed",
-        },
-      );
       logger.logWarning("MoMo IPN: Thanh toán thất bại", {
         orderId: realOrderId,
         resultCode: resultCode,
@@ -477,7 +511,11 @@ export const vnpayIpn = async (req, res) => {
 
     const realOrderId = txnRef.split("_")[0];
 
-    const order = await Order.findOne({ _id: realOrderId });
+    const order = await Order.findOne({
+      _id: realOrderId,
+      paymentMethod: "VNPAY",
+      deleted: { $ne: true },
+    });
     if (!order) {
       return res
         .status(200)
@@ -495,17 +533,27 @@ export const vnpayIpn = async (req, res) => {
       return res.status(200).json({ RspCode: "04", Message: "Amount invalid" });
     }
 
-    if (order.paymentStatus !== "Pending") {
+    const paid = responseCode === "00";
+    const updated = await Order.updateOne(
+      {
+        _id: order._id,
+        deleted: { $ne: true },
+        orderStatus: "Pending",
+        paymentStatus: paid ? { $in: ["Pending", "Failed"] } : "Pending",
+      },
+      {
+        $set: paid
+          ? { paymentStatus: "Paid", orderStatus: "Processing" }
+          : { paymentStatus: "Failed" },
+      },
+    );
+    if (!updated.modifiedCount) {
       return res
         .status(200)
         .json({ RspCode: "02", Message: "Order already confirmed" });
     }
 
-    if (responseCode === "00") {
-      await Order.updateOne(
-        { _id: realOrderId },
-        { paymentStatus: "Paid", orderStatus: "Processing" },
-      );
+    if (paid) {
       logger.logInfo("VNPAY IPN: Thanh toán thành công", {
         orderId: realOrderId,
         responseCode: responseCode,
@@ -513,7 +561,6 @@ export const vnpayIpn = async (req, res) => {
         endpoint: req.originalUrl,
       });
     } else {
-      await Order.updateOne({ _id: realOrderId }, { paymentStatus: "Failed" });
       logger.logWarning("VNPAY IPN: Thanh toán thất bại", {
         orderId: realOrderId,
         responseCode: responseCode,
@@ -578,9 +625,13 @@ export const retryPayment = async (req, res) => {
     }
 
     if (order.paymentMethod === "MOMO") {
-      const momoResponse = await createMoMoPayment(order, order.totalAmount);
+      const momoResponse = await createMoMoPayment(
+        order,
+        order.totalAmount,
+        paymentReturnUrl(req, orderId),
+      );
 
-      if (momoResponse) {
+      if (momoResponse?.payUrl) {
         return res.status(200).json({
           message: "Tạo link thanh toán lại thành công",
           paymentUrl: momoResponse.payUrl,
@@ -591,7 +642,11 @@ export const retryPayment = async (req, res) => {
           .json({ message: "Không thể tạo link thanh toán MoMo" });
       }
     } else if (order.paymentMethod === "VNPAY") {
-      const vnpayResponse = await createVNPAYPayment(order, order.totalAmount);
+      const vnpayResponse = await createVNPAYPayment(
+        order,
+        order.totalAmount,
+        paymentReturnUrl(req, orderId),
+      );
 
       if (vnpayResponse) {
         return res.status(200).json({

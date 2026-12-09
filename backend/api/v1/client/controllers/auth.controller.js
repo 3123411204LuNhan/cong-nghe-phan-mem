@@ -10,6 +10,14 @@ import crypto from "crypto";
 import { OAuth2Client } from "google-auth-library";
 import logger from "../../../../config/logger.js";
 
+const isMobile = (req) => req.get("X-Client-Platform") === "mobile";
+const readRefreshToken = (req) => {
+  if (isMobile(req)) {
+    return /^Bearer ([a-f\d]{128})$/i.exec(req.get("Authorization") ?? "")?.[1];
+  }
+  return req.cookies?.clientRefreshToken;
+};
+
 const ACCESS_TOKEN_TIME = "15m";
 const REFRESH_TOKEN_TIME = 14 * 24 * 60 * 60 * 1000; // 14 ngày
 const PHONE_REGEX = /^(03|05|07|08|09)\d{8}$/;
@@ -148,7 +156,7 @@ export const signIn = async (req, res) => {
     });
 
     // trả refresh token về trong cookie
-    res.cookie("clientRefreshToken", refreshToken, {
+    if (!isMobile(req)) res.cookie("clientRefreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV == "production", // Chỉ truyền qua HTTPS an toàn
       sameSite: process.env.NODE_ENV == "production" ? "none" : "lax", // Cho phép Frontend từ Vercel thoải mái nhận và gửi cookie sang Render mà không bị chặn
@@ -157,9 +165,10 @@ export const signIn = async (req, res) => {
 
     await session.save();
 
-    res.status(200).json({
+    res.set("Cache-Control", "no-store").status(200).json({
       message: `User ${user.displayName} đã logged`,
       accessToken: accessToken,
+      ...(isMobile(req) ? { refreshToken } : {}),
     });
   } catch (error) {
     logger.logError("Lỗi khi gọi signIn", error, {
@@ -176,11 +185,16 @@ export const signIn = async (req, res) => {
 export const signOut = async (req, res) => {
   try {
     // lấy refresh token từ cookie
-    const refreshToken = req.cookies?.clientRefreshToken;
+    const refreshToken = readRefreshToken(req);
 
     if (refreshToken) {
       await Session.deleteOne({ refreshToken: refreshToken });
-      res.clearCookie("clientRefreshToken");
+      if (!isMobile(req)) {
+        res.clearCookie("clientRefreshToken", {
+          secure: process.env.NODE_ENV === "production",
+          sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+        });
+      }
     }
 
     res.status(200).json({
@@ -201,7 +215,7 @@ export const signOut = async (req, res) => {
 export const refreshToken = async (req, res) => {
   try {
     // lấy refresh token từ cookie
-    const refreshToken = req.cookies.clientRefreshToken;
+    const refreshToken = readRefreshToken(req);
     if (!refreshToken) {
       return res.status(401).json({
         message: "Token không tồn tại",
@@ -250,13 +264,12 @@ export const refreshToken = async (req, res) => {
       { expiresIn: ACCESS_TOKEN_TIME },
     );
 
-    res.status(200).json({
+    res.set("Cache-Control", "no-store").status(200).json({
       accessToken: accessToken,
     });
   } catch (error) {
     logger.logError("Lỗi khi gọi refreshToken", error, {
       endpoint: req.originalUrl,
-      hasRefreshToken: !!req.cookies.clientRefreshToken,
     });
     res.status(500).json({
       message: "Lỗi hệ thống",
@@ -525,7 +538,7 @@ export const googleAuth = async (req, res) => {
       expireAt: new Date(Date.now() + REFRESH_TOKEN_TIME),
     });
 
-    res.cookie("clientRefreshToken", refreshToken, {
+    if (!isMobile(req)) res.cookie("clientRefreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV == "production",
       sameSite: process.env.NODE_ENV == "production" ? "none" : "lax",
@@ -534,9 +547,10 @@ export const googleAuth = async (req, res) => {
 
     await session.save();
 
-    res.status(200).json({
+    res.set("Cache-Control", "no-store").status(200).json({
       message: `User ${user.displayName} đã đăng nhập với Google`,
       accessToken: accessToken,
+      ...(isMobile(req) ? { refreshToken } : {}),
     });
   } catch (error) {
     logger.logError("Lỗi khi gọi googleAuth", error, {

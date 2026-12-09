@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
+import * as Clipboard from "expo-clipboard";
 import { useCallback } from "react";
-import { Clipboard, Platform, Share, View } from "react-native";
+import { Platform, Share, View } from "react-native";
 import { ArticleContent } from "@/components/customer/articleContent";
 import { ProductGrid } from "@/components/customer/catalog";
 import { Button, Copy, date, Loading, Notice, Photo, Screen } from "@/components/customer/ui";
@@ -8,12 +9,12 @@ import { useAction } from "@/hooks/useAction";
 import { useToast } from "@/hooks/useToast";
 import { useAddProduct } from "@/hooks/useAddProduct";
 import { useRequest } from "@/hooks/useRequest";
-import { customerService } from "@/services/customerService";
+import { blogService } from "@/services/blogService";
 import { webUrl } from "@/services/client";
 
 const Article = () => {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const article = useRequest(useCallback(() => customerService.blog(slug), [slug]));
+  const article = useRequest(useCallback(() => blogService.detail(slug), [slug]));
   const { add, busy, feedback, failed } = useAddProduct();
   const share = useAction();
   const { showToast } = useToast();
@@ -30,7 +31,7 @@ const Article = () => {
           try {
             await Share.share({ message: `${content.title}\n${url}` });
           } catch {
-            await Clipboard.setString(url);
+            if (!await Clipboard.setStringAsync(url)) throw new Error("Không thể sao chép liên kết bài viết.");
             showToast("Đã sao chép liên kết bài viết", "success");
           }
         } else if (navigator.share) {

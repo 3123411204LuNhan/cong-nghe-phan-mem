@@ -10,6 +10,8 @@ export const adminOrderService = {
       search?: string;
       startDate?: string;
       endDate?: string;
+      advancedLogic?: "AND" | "OR";
+      advancedConditions?: string;
     },
   ) => {
     const params = new URLSearchParams({
@@ -20,6 +22,10 @@ export const adminOrderService = {
       ...(filters.search && { search: filters.search }),
       ...(filters.startDate && { startDate: filters.startDate }),
       ...(filters.endDate && { endDate: filters.endDate }),
+      ...(filters.advancedLogic && { advancedLogic: filters.advancedLogic }),
+      ...(filters.advancedConditions && {
+        advancedConditions: filters.advancedConditions,
+      }),
     });
     const response = await api.get(`/admin/order?${params}`);
     return response.data;
@@ -37,10 +43,7 @@ export const adminOrderService = {
       paymentStatus?: string;
     },
   ) => {
-    const response = await api.patch(
-      `/admin/order/update/${orderId}`,
-      data,
-    );
+    const response = await api.patch(`/admin/order/update/${orderId}`, data);
     return response.data;
   },
 };

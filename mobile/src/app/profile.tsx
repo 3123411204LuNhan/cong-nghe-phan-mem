@@ -1,40 +1,37 @@
 import { Image } from "expo-image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { emailPattern, phonePattern } from "@/components/customer/authForm";
 import { Button, Copy, Field, Loading, Panel, Screen, SignInRequired, logo, styles } from "@/components/customer/ui";
 import { useAction } from "@/hooks/useAction";
-import { customerService } from "@/services/customerService";
+import { userService } from "@/services/userService";
 import { appendPhoto, pickPhotos } from "@/services/photoUpload";
 import { useCustomerStore } from "@/stores/useCustomerStore";
 
-const initial = { displayName: "", email: "", phone: "", address: "" };
+type ProfileFields = { displayName: string; email: string; phone: string; address: string };
 const passwords = { current: "", next: "", repeat: "" };
 
 const Profile = () => {
-  const { user, ready } = useCustomerStore();
-  const [form, setForm] = useState(initial);
+  const { user, ready, refreshProfile } = useCustomerStore();
+  const [draft, setForm] = useState<Partial<ProfileFields>>({});
+  const form = {
+    displayName: draft.displayName ?? user?.displayName ?? "",
+    email: draft.email ?? user?.email ?? "",
+    phone: draft.phone ?? (user?.phone && !user.phone.startsWith("GOOGLE_") ? user.phone : ""),
+    address: draft.address ?? user?.address ?? "",
+  };
   const [password, setPassword] = useState(passwords);
-  const [issues, setIssues] = useState<Partial<typeof initial & typeof passwords>>({});
+  const [issues, setIssues] = useState<Partial<ProfileFields & typeof passwords>>({});
   const [show, setShow] = useState(false);
   const action = useAction();
 
-  useEffect(() => {
-    if (user) setForm({ displayName: user.displayName ?? "", email: user.email ?? "", phone: /^GOOGLE_/.test(user.phone ?? "") ? "" : user.phone ?? "", address: user.address ?? "" });
-  }, [user]);
-
-  const set = (key: keyof typeof initial) => (value: string) => {
+  const set = (key: keyof ProfileFields) => (value: string) => {
     setForm((old) => ({ ...old, [key]: value }));
     setIssues((old) => ({ ...old, [key]: undefined }));
   };
   const setPass = (key: keyof typeof passwords) => (value: string) => {
     setPassword((old) => ({ ...old, [key]: value }));
     setIssues((old) => ({ ...old, [key]: undefined }));
-  };
-
-  const refreshProfile = async () => {
-    const next = await customerService.user();
-    if (useCustomerStore.getState().user?._id === next._id) useCustomerStore.setState({ user: next });
   };
 
   const save = () => {
@@ -44,7 +41,11 @@ const Profile = () => {
     if (!emailPattern.test(data.email)) next.email = "Nhập email hợp lệ.";
     if (!phonePattern.test(data.phone)) next.phone = "Nhập số điện thoại Việt Nam gồm 10 chữ số.";
     setIssues(next);
-    if (!Object.keys(next).length) void action.run("save", async () => { await customerService.profile(data); await refreshProfile(); }, "Đã cập nhật hồ sơ.");
+    if (!Object.keys(next).length) void action.run("save", async () => {
+      await userService.updateProfile(data);
+      await refreshProfile();
+      setForm({});
+    }, "Đã cập nhật hồ sơ.");
   };
 
   const changePassword = () => {
@@ -54,7 +55,7 @@ const Profile = () => {
     if (password.next !== password.repeat) next.repeat = "Mật khẩu nhập lại chưa khớp.";
     setIssues(next);
     if (!Object.keys(next).length) void action.run("password", async () => {
-      await customerService.password(password.current, password.next, password.repeat);
+      await userService.changePassword(password.current, password.next, password.repeat);
       setPassword(passwords);
     }, "Đã đổi mật khẩu.");
   };
@@ -69,7 +70,7 @@ const Profile = () => {
             if (!image) return;
             const data = new FormData();
             appendPhoto(data, "avatar", image);
-            await customerService.avatar(data);
+            await userService.uploadAvatar(data);
             await refreshProfile();
           })} />
         </View>

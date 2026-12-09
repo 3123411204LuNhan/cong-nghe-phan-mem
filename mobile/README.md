@@ -5,15 +5,15 @@
 ## Chạy tại máy
 
 1. Chạy `npm ci` và `npm run dev` trong `backend/` với cấu hình MongoDB của môi trường phát triển.
-2. Chạy `npm ci` trong `mobile/`, sao chép `.env.example` sang `.env.local` và chỉnh URL theo thiết bị.
+2. Chạy `npm ci` trong `mobile/` và dùng `.env.example` để cấu hình môi trường. Với backend phát triển chạy ở cổng 3000, có thể để trống URL hoặc dùng `http://localhost:3000/api/v1`.
 3. Chạy `npm start` và chọn Android hoặc iOS. Chạy `npm run web` để xem bản Expo web.
 
-Thiết bị thật cần dùng IP mạng LAN của máy chạy API hoặc API HTTPS. Android Emulator có thể dùng `10.0.2.2`, iOS Simulator có thể dùng `localhost`. Bản Expo web tại `http://localhost:8081` cần `MOBILE_WEB_URL=http://localhost:8081` trong cấu hình backend để gửi cookie và kết nối Socket.IO. Nếu ảnh từ API là đường dẫn tương đối, `EXPO_PUBLIC_WEB_URL` trỏ tới host đang phục vụ ảnh đó.
+Ở chế độ phát triển, ứng dụng dùng địa chỉ của Expo trên thiết bị thật cùng Wi-Fi, `10.0.2.2` trên Android Emulator và `localhost` trên iOS Simulator. Khi dùng Expo tunnel hoặc API ở máy khác, khai báo URL API có thể truy cập từ thiết bị. Backend phát triển tự cho phép Expo Web ở cổng 8081. Nếu dùng cổng khác hoặc triển khai web, đặt `MOBILE_WEB_URL` trong backend bằng đúng origin của Expo Web. `CLIENT_URL` vẫn trỏ tới frontend Vite. Ứng dụng Android và iOS lưu refresh token trong Expo SecureStore.
 
 ## Tích hợp dịch vụ
 
-- **Google** dùng Web Client ID trùng với `GOOGLE_CLIENT_ID` của backend. Bản native cần development build hoặc bản cài đặt. Đăng ký Android package `vn.dacsanbamien.mobile` cùng SHA-1 của khóa build trong Google Cloud. iOS dùng bundle ID cùng tên và `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Expo web cần đăng ký origin tương ứng.
-- **MoMo và VNPAY** dùng cấu hình cổng thanh toán của backend. `SERVER_URL` là origin HTTPS công khai cho callback và trang quay lại app. Cấu hình IPN của VNPAY trỏ tới `/api/v1/order/vnpay-ipn`. Trang quay lại mở deep link `dacsanbamien://order-success/<orderId>` để app đọc trạng thái từ API.
+- **Google** đặt `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` bằng `VITE_GOOGLE_CLIENT_ID` của frontend và `GOOGLE_CLIENT_ID` của backend. Bản native cần development build hoặc bản cài đặt. Đăng ký Android package `vn.dacsanbamien.mobile` cùng SHA-1 của khóa build trong Google Cloud. iOS dùng bundle ID cùng tên và một OAuth Client ID riêng trong `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Expo Web cần đăng ký origin tương ứng trong Google Cloud.
+- **MoMo và VNPAY** dùng cấu hình cổng thanh toán của backend. `SERVER_URL` là origin HTTPS công khai cho callback và trang quay lại app. Cấu hình IPN của VNPAY trỏ tới `/api/v1/order/vnpay-ipn`. Trang quay lại có nút mở ứng dụng qua deep link `dacsanbamien://order-success/<orderId>`. Ứng dụng hiển thị trạng thái đã xác nhận từ API.
 - **Ảnh, OTP và chat AI** dùng Cloudinary, email và Gemini theo cấu hình backend hiện có. Chat có thể chuyển tiếp sang nhân viên.
 
 ## Kiểm tra

@@ -23,11 +23,11 @@ export const clientV1Routes = (app) => {
 
   app.use(version + "/cart", requireAuth, cartRoute);
 
-  app.use(version + "/order", requireAuth, orderRoute);
+  app.use(version + "/order", orderRoute);
 
   app.use(version + "/review", reviewRoute);
 
-  app.use(version + "/promotion", requireAuth, promotionRoute);
+  app.use(version + "/promotion", promotionRoute);
 
   app.use(version + "/blog-category", blogCategoryRoute);
 

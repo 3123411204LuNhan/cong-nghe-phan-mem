@@ -1,19 +1,27 @@
-import axios, { isAxiosError } from "axios";
+import { create, isAxiosError } from "axios";
 import Constants from "expo-constants";
+import { isDevice } from "expo-device";
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { resolveConnection } from "./connection";
 
-const host = Constants.expoConfig?.hostUri?.split(":")[0];
-export const apiUrl = (process.env.EXPO_PUBLIC_API_URL ||
-  `http://${Platform.OS === "web" ? "localhost" : host ?? (Platform.OS === "android" ? "10.0.2.2" : "localhost")}:3000/api/v1`).replace(/\/$/, "");
-export const socketUrl = process.env.EXPO_PUBLIC_SOCKET_URL || apiUrl.replace(/\/api\/v1$/, "");
-
-export const webUrl = (process.env.EXPO_PUBLIC_WEB_URL || `http://${host ?? "localhost"}:5173`).replace(/\/$/, "");
+export const { apiUrl, socketUrl, webUrl } = resolveConnection({
+  api: process.env.EXPO_PUBLIC_API_URL,
+  socket: process.env.EXPO_PUBLIC_SOCKET_URL,
+  web: process.env.EXPO_PUBLIC_WEB_URL,
+  platform: Platform.OS,
+  device: isDevice,
+  development: __DEV__,
+  metroAddress: Constants.expoConfig?.hostUri,
+  browserHost: Platform.OS === "web" && typeof window !== "undefined" ? window.location?.hostname : undefined,
+});
+const native = Platform.OS !== "web";
 const options = {
-  baseURL: apiUrl, withCredentials: true, timeout: 15000,
-  headers: Platform.OS === "web" ? undefined : { "X-Client-Platform": "mobile" },
+  baseURL: apiUrl, withCredentials: !native, timeout: 15000,
+  headers: native ? { "X-Client-Platform": "mobile" } : undefined,
 };
-const sessionApi = axios.create(options);
-export const api = axios.create(options);
+const sessionApi = create(options);
+export const api = create(options);
 let accessToken: string | null = null;
 let epoch = 0;
 let pendingRefresh: Promise<string> | null = null;
@@ -28,10 +36,29 @@ export const setAccessToken = (token: string | null) => {
 };
 export const onSessionExpired = (listener: () => void) => { onExpired = listener; };
 
+const refreshKey = "customer.refreshToken";
+export const saveRefreshToken = async (token: string | undefined) => {
+  if (!native) return;
+  if (!token) throw new Error("Máy chủ chưa cung cấp phiên đăng nhập cho ứng dụng.");
+  await SecureStore.setItemAsync(refreshKey, token);
+};
+
+const sessionRequest = async (endpoint: "/auth/refresh" | "/auth/signout") => {
+  const token = native ? await SecureStore.getItemAsync(refreshKey) : null;
+  return sessionApi.post<{ accessToken: string }>(endpoint, {}, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+};
+
+export const endSession = async () => {
+  await sessionRequest("/auth/signout");
+  if (native) await SecureStore.deleteItemAsync(refreshKey);
+};
+
 export const refreshAccess = () => {
   if (!pendingRefresh) {
     const current = epoch;
-    pendingRefresh = sessionApi.post<{ accessToken: string }>("/auth/refresh").then(({ data }) => {
+    pendingRefresh = sessionRequest("/auth/refresh").then(({ data }) => {
       if (current !== epoch) throw new Error("Phiên đăng nhập đã thay đổi");
       accessToken = data.accessToken;
       return data.accessToken;
@@ -64,7 +91,9 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
 
 export const errorMessage = (error: unknown) => {
   if (isAxiosError<{ message?: string }>(error)) {
-    return error.response?.data?.message ?? (error.response ? "Yêu cầu chưa hoàn tất. Vui lòng thử lại." : "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+    if (error.response) return error.response.data?.message ?? "Yêu cầu chưa hoàn tất. Vui lòng thử lại.";
+    if (__DEV__) return `Không kết nối được máy chủ tại ${apiUrl}. Kiểm tra backend và kết nối mạng rồi thử lại.`;
+    return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
   }
   return error instanceof Error ? error.message : "Đã xảy ra lỗi. Vui lòng thử lại.";
 };

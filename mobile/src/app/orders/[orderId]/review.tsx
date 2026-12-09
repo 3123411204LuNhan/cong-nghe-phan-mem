@@ -5,7 +5,8 @@ import { View } from "react-native";
 import { Button, Chip, Chips, Copy, Field, Loading, Notice, Panel, Photo, Screen, SignInRequired, styles } from "@/components/customer/ui";
 import { useAction } from "@/hooks/useAction";
 import { useRequest } from "@/hooks/useRequest";
-import { customerService } from "@/services/customerService";
+import { orderService } from "@/services/orderService";
+import { reviewService } from "@/services/reviewService";
 import { appendPhoto, pickPhotos } from "@/services/photoUpload";
 import { useCustomerStore } from "@/stores/useCustomerStore";
 
@@ -15,7 +16,7 @@ const initial: Draft = { rating: 5, comment: "", images: [] };
 const OrderReview = () => {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const { user, ready } = useCustomerStore();
-  const request = useRequest(useCallback(() => user ? customerService.orderReviews(orderId) : Promise.resolve(undefined), [user, orderId]));
+  const request = useRequest(useCallback(() => user ? orderService.reviews(orderId) : Promise.resolve(undefined), [user, orderId]));
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [submitted, setSubmitted] = useState<string[]>([]);
   const { busy, error, run } = useAction();
@@ -33,7 +34,7 @@ const OrderReview = () => {
       form.append("rating", String(draft.rating));
       form.append("comment", draft.comment.trim());
       draft.images.forEach((image) => appendPhoto(form, "images", image));
-      await customerService.review(form);
+      await reviewService.create(form);
       setSubmitted((old) => [...old, id]);
     }
     router.replace({ pathname: "/orders/[orderId]/reviews", params: { orderId } });

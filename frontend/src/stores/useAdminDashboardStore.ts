@@ -29,10 +29,10 @@ export const useAdminDashboardStore = create<AdminDashboardState>((set) => ({
   },
   loading: false,
 
-  fetchStats: async (startDate, endDate, month) => {
+  fetchDashboard: async (startDate, endDate, month) => {
     try {
       set({ loading: true });
-      const response = await adminDashboardService.getStats(
+      const response = await adminDashboardService.getDashboard(
         startDate,
         endDate,
         month,
@@ -46,7 +46,7 @@ export const useAdminDashboardStore = create<AdminDashboardState>((set) => ({
         loading: false,
       }));
     } catch (error) {
-      console.error("Lỗi khi tải thống kê:", error);
+      console.error("Lỗi khi tải dashboard:", error);
       set({ loading: false });
       throw error;
     }

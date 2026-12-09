@@ -25,7 +25,7 @@ function sortObject(obj) {
   return sorted;
 }
 
-export const createVNPAYPayment = (order, totalAmount) => {
+export const createVNPAYPayment = (order, totalAmount, returnUrl) => {
   const createDate = moment().format("YYYYMMDDHHmmss");
 
   let vnp_Params = {
@@ -38,7 +38,9 @@ export const createVNPAYPayment = (order, totalAmount) => {
     vnp_OrderInfo: `Thanh toan don hang ${order._id.toString()}`,
     vnp_OrderType: "other",
     vnp_Amount: Math.round(Number(totalAmount)) * 100,
-    vnp_ReturnUrl: `${process.env.CLIENT_URL}/order-success/${order._id.toString()}`,
+    vnp_ReturnUrl:
+      returnUrl ??
+      `${process.env.CLIENT_URL}/order-success/${order._id.toString()}`,
     vnp_IpAddr: "127.0.0.1",
     vnp_CreateDate: createDate,
   };
